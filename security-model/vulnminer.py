@@ -49,8 +49,15 @@ def is_trivial_line(txt):
         or txt.startswith(("#", "//", "/*", "*", "import ", "from ", "package "))
     )
 
+def get_file_context(fp, line_num):
+    if not os.path.exists(fp):
+        return ""
+    with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+        lines = f.readlines()
+    return "".join(lines[max(0, line_num - 2):min(len(lines), line_num + 1)]).strip()
+
 def collect_from_diff(base_ref):
-    out = subprocess.check_output(["git", "diff", "-U2", base_ref, "HEAD"], stderr=subprocess.STDOUT).decode("utf-8", errors="ignore")
+    out = subprocess.check_output(["git", "diff", "-U0", base_ref, "HEAD"], stderr=subprocess.STDOUT).decode("utf-8", errors="ignore")
     items, cur_file, cur_line = [], None, 0
     for line in out.splitlines():
         if line.startswith("+++ b/"):
@@ -62,7 +69,8 @@ def collect_from_diff(base_ref):
             if cur_file and is_scannable_file(cur_file):
                 txt = line[1:].strip()
                 if not is_trivial_line(txt):
-                    items.append((cur_file, cur_line, txt))
+                    block = get_file_context(cur_file, cur_line) or txt
+                    items.append((cur_file, cur_line, block, txt))
             cur_line += 1
     return items
 
@@ -82,7 +90,6 @@ def collect_from_path(target):
             txt = raw.strip()
             if is_trivial_line(txt):
                 continue
-            # Contexto de bloque (3 lineas) para coincidir con el formato de entrenamiento SEMMA
             block = "".join(lines[max(0, idx - 2):min(len(lines), idx + 1)]).strip()
             items.append((norm_fp, idx, block, txt))
     return items
@@ -124,10 +131,7 @@ def main():
         pipe, catalog = artifact["pipeline"], artifact["catalog"]
 
         findings, services, seen_lines = [], set(), set()
-        if args.diff_base:
-            raw_items = [(fp, ln, txt, txt) for fp, ln, txt in collect_from_diff(args.diff_base)]
-        else:
-            raw_items = collect_from_path(args.target)
+        raw_items = collect_from_diff(args.diff_base) if args.diff_base else collect_from_path(args.target)
 
         for fp, ln, snippet, evidence in raw_items:
             if (fp, ln) in seen_lines:
