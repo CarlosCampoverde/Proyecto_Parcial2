@@ -39,7 +39,7 @@ def get_microservice(path):
 
 def is_scannable_file(path):
     norm = path.replace("\\", "/")
-    if "/tests/" in norm or norm.startswith("tests/") or "__pycache__" in norm:
+    if not norm.startswith("services/") or "/tests/" in norm or "__pycache__" in norm:
         return False
     return norm.endswith(SUPPORTED_EXT) or os.path.basename(norm) in SUPPORTED_NAMES
 
