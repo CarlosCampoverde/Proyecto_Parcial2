@@ -1,0 +1,24 @@
+{
+  "best_model": "CalibratedSVM",
+  "test_accuracy": 0.7449,
+  "test_precision_macro": 0.7104,
+  "test_recall_macro": 0.7161,
+  "test_f1_macro": 0.7059,
+  "comparison": [
+    {
+      "algorithm": "RandomForest",
+      "val_accuracy": 0.701,
+      "val_f1_macro": 0.6221
+    },
+    {
+      "algorithm": "CalibratedSVM",
+      "val_accuracy": 0.7732,
+      "val_f1_macro": 0.718
+    },
+    {
+      "algorithm": "LogisticRegression",
+      "val_accuracy": 0.7629,
+      "val_f1_macro": 0.7113
+    }
+  ]
+}
