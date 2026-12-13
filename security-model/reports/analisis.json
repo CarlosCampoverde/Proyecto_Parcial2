@@ -1,7 +1,25 @@
 {
-  "commit_id": "7b311e1",
-  "status": "PASSED",
-  "total_vulnerabilities": 0,
-  "affected_microservices": [],
-  "findings": []
+  "commit_id": "364af7f",
+  "status": "FAILED",
+  "total_vulnerabilities": 1,
+  "affected_microservices": [
+    "auth-service"
+  ],
+  "findings": [
+    {
+      "id": "HALLAZGO-001",
+      "microservice": "auth-service",
+      "file": "services/auth-service/src/tmp/vuln.py",
+      "line": 1,
+      "owasp_top10_2025": "A05:2025",
+      "owasp_api_2023": "NONE",
+      "cwe_id": "CWE-89",
+      "severity": "CRITICAL",
+      "confidence": 0.7441,
+      "description": "Inyeccion SQL, de comandos del sistema o Cross-Site Scripting.",
+      "evidence": "﻿cursor.execute(f'SELECT * FROM users WHERE email = \"{email}\"')",
+      "mitigation": "Usar consultas parametrizadas, escapar salidas y evitar shell=True.",
+      "verification_status": "Requiere verificacion"
+    }
+  ]
 }

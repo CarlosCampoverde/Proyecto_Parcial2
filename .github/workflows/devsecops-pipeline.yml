@@ -1,0 +1,105 @@
+﻿name: DevSecOps Security & Quality Gate
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - test
+      - main
+
+jobs:
+  devsecops-gate:
+    name: DevSecOps Control Gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: 1. Validar flujo obligatorio de ramas (feature -> dev -> test -> main)
+        run: |
+          HEAD_REF="${{ github.head_ref }}"
+          BASE_REF="${{ github.base_ref }}"
+          echo "Validando Pull Request: $HEAD_REF -> $BASE_REF"
+          if [[ "$BASE_REF" == "dev" && "$HEAD_REF" == feature/* ]]; then
+            echo "Flujo valido: feature/* -> dev"
+          elif [[ "$BASE_REF" == "test" && "$HEAD_REF" == "dev" ]]; then
+            echo "Flujo valido: dev -> test"
+          elif [[ "$BASE_REF" == "main" && "$HEAD_REF" == "test" ]]; then
+            echo "Flujo valido: test -> main"
+          else
+            echo "::error::FLUJO DE RAMAS BLOQUEADO: No se permite integrar '$HEAD_REF' directamente en '$BASE_REF'. Ruta obligatoria: feature/* -> dev -> test -> main."
+            exit 1
+          fi
+
+      - name: 2. Descargar codigo fuente con historial completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 3. Configurar entorno Python y dependencias
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -r security-model/requirements.txt
+          pip install -r services/requirements.txt
+
+      - name: 4. Ejecutar modelo de mineria de datos SEMMA (VulnMiner CLI)
+        id: vulnscan
+        continue-on-error: true
+        run: |
+          BASE_REF="${{ github.base_ref }}"
+          if [[ "$BASE_REF" == "main" ]]; then
+            python security-model/vulnminer.py scan services --output security-model/reports
+          else
+            python security-model/vulnminer.py scan services --diff-base "origin/${BASE_REF}" --output security-model/reports
+          fi
+
+      - name: 5. Almacenar reportes de seguridad (JSON y HTML) como artefactos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-report-pr-${{ github.event.pull_request.number }}
+          path: |
+            security-model/reports/analisis.json
+            security-model/reports/analisis.html
+          if-no-files-found: warn
+
+      - name: 6. Notificar por Telegram si hay hallazgos o error de analisis
+        if: steps.vulnscan.outcome != 'success'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python scripts/notify_telegram.py --report security-model/reports/analisis.json
+
+      - name: 7. Bloquear pipeline si el modelo detecto vulnerabilidades o fallo
+        if: steps.vulnscan.outcome != 'success'
+        run: |
+          echo "::error::Integracion bloqueada por hallazgos de seguridad o error en el analisis SEMMA."
+          exit 1
+
+      - name: 8. Etapa DEV - Compilacion y pruebas unitarias
+        if: github.base_ref == 'dev'
+        run: |
+          python -m compileall services/
+          PYTHONPATH=services/auth-service pytest services/auth-service/tests -k "unit" -v
+          PYTHONPATH=services/orders-service pytest services/orders-service/tests -k "unit" -v
+
+      - name: 9. Etapa TEST - Pruebas unitarias, API, integracion y autenticacion
+        if: github.base_ref == 'test'
+        run: |
+          python -m compileall services/
+          PYTHONPATH=services/auth-service pytest services/auth-service/tests -v
+          PYTHONPATH=services/orders-service pytest services/orders-service/tests -v
+
+      - name: 10. Etapa MAIN - Pruebas de integracion y verificacion final
+        if: github.base_ref == 'main'
+        run: |
+          PYTHONPATH=services/orders-service pytest services/orders-service/tests -k "integration" -v
+          echo "Validacion final de seguridad y procedencia verificada para produccion."
